@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermes — Budget Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<!-- ======================= AUTH SCREEN ======================= -->
+<div class="auth-wrap" id="authScreen">
+  <div class="auth-card">
+    <header>
+      <svg width="40" height="47" viewBox="0 0 48 56" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;margin-right:4px">
+        <line x1="24" y1="4" x2="24" y2="54" stroke="#b87333" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M24 10 C18 6, 8 8, 6 14 C10 12, 16 13, 24 18" fill="#b87333" opacity="0.9"/>
+        <path d="M24 10 C30 6, 40 8, 42 14 C38 12, 32 13, 24 18" fill="#b87333" opacity="0.9"/>
+        <circle cx="24" cy="6" r="3" fill="#b87333"/>
+        <path d="M24 20 C18 22, 14 26, 18 30 C22 34, 28 30, 24 34 C20 38, 14 38, 16 44 C18 48, 22 50, 24 52" stroke="#b87333" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M24 20 C30 22, 34 26, 30 30 C26 34, 20 30, 24 34 C28 38, 34 38, 32 44 C30 48, 26 50, 24 52" stroke="#8a5520" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <circle cx="16" cy="44" r="2.2" fill="#b87333"/>
+        <circle cx="32" cy="44" r="2.2" fill="#8a5520"/>
+      </svg>
+      <div>
+        <h1 style="font-size:2.2rem">HERMES</h1>
+        <span>monthly budget tracker</span>
+      </div>
+    </header>
+
+    <div class="auth-error hidden" id="authError"></div>
+
+    <!-- Login form -->
+    <form id="loginForm">
+      <div class="auth-field">
+        <label>Email</label>
+        <input type="email" id="loginEmail" required autocomplete="email">
+      </div>
+      <div class="auth-field">
+        <label>Password</label>
+        <input type="password" id="loginPassword" required autocomplete="current-password">
+      </div>
+      <button type="submit" class="primary">LOG IN</button>
+    </form>
+
+    <!-- Register form -->
+    <form id="registerForm" class="hidden">
+      <div class="auth-field">
+        <label>Email</label>
+        <input type="email" id="registerEmail" required autocomplete="email">
+      </div>
+      <div class="auth-field">
+        <label>Password (min 8 characters)</label>
+        <input type="password" id="registerPassword" required autocomplete="new-password" minlength="8">
+      </div>
+      <button type="submit" class="primary">CREATE ACCOUNT</button>
+    </form>
+
+    <div class="auth-switch">
+      <span id="toRegisterWrap">New here? <a id="toRegister">Create an account</a></span>
+      <span id="toLoginWrap" class="hidden">Already have an account? <a id="toLogin">Log in</a></span>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= APP SCREEN ======================= -->
+<div id="appScreen" class="hidden">
+
+  <div class="top-bar">
+    <header style="margin-bottom:0;border-bottom:none;padding-bottom:0">
+      <svg width="48" height="56" viewBox="0 0 48 56" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;margin-right:4px">
+        <line x1="24" y1="4" x2="24" y2="54" stroke="#b87333" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M24 10 C18 6, 8 8, 6 14 C10 12, 16 13, 24 18" fill="#b87333" opacity="0.9"/>
+        <path d="M24 10 C30 6, 40 8, 42 14 C38 12, 32 13, 24 18" fill="#b87333" opacity="0.9"/>
+        <circle cx="24" cy="6" r="3" fill="#b87333"/>
+        <path d="M24 20 C18 22, 14 26, 18 30 C22 34, 28 30, 24 34 C20 38, 14 38, 16 44 C18 48, 22 50, 24 52" stroke="#b87333" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M24 20 C30 22, 34 26, 30 30 C26 34, 20 30, 24 34 C28 38, 34 38, 32 44 C30 48, 26 50, 24 52" stroke="#8a5520" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <circle cx="16" cy="44" r="2.2" fill="#b87333"/>
+        <circle cx="32" cy="44" r="2.2" fill="#8a5520"/>
+      </svg>
+      <div>
+        <h1>HERMES</h1>
+        <span>monthly budget tracker</span>
+      </div>
+    </header>
+    <div class="user-pill">
+      <span id="userEmail"></span>
+      <button id="logoutBtn">LOG OUT</button>
+    </div>
+  </div>
+
+  <div class="month-nav">
+    <button onclick="changeMonth(-1)">◀ PREV</button>
+    <div class="month-label" id="monthLabel"></div>
+    <button onclick="changeMonth(1)">NEXT ▶</button>
+    <select id="currencySelect" onchange="setCurrency(this.value)" style="margin-left:auto;min-width:110px">
+      <option value="£">£ GBP</option>
+      <option value="$">$ USD</option>
+      <option value="€">€ EUR</option>
+      <option value="¥">¥ JPY</option>
+      <option value="₹">₹ INR</option>
+      <option value="A$">A$ AUD</option>
+      <option value="C$">C$ CAD</option>
+      <option value="Fr">Fr CHF</option>
+      <option value="kr">kr SEK</option>
+      <option value="₩">₩ KRW</option>
+      <option value="R">R ZAR</option>
+      <option value="د.إ">د.إ AED</option>
+    </select>
+  </div>
+
+  <div class="grid cat-colors">
+
+    <div id="hermesAlert" style="display:none;grid-column:1/-1"></div>
+
+    <!-- Balance Overview -->
+    <div class="card">
+      <h2>Balance</h2>
+      <div class="balance-amount" id="balanceDisplay">£0.00</div>
+      <div class="sub-stats">
+        <span>IN <b id="totalIncome">£0.00</b></span>
+        <span>OUT <b id="totalSpent">£0.00</b></span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="spendProgress" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Add Income -->
+    <div class="card">
+      <h2>Add Income</h2>
+      <div class="label">Description</div>
+      <div class="input-row" style="margin-bottom:8px">
+        <input type="text" id="incomeDesc" placeholder="e.g. Monthly salary" style="flex:1">
+      </div>
+      <div class="label">Amount</div>
+      <div class="input-row">
+        <input type="number" id="incomeAmount" placeholder="0.00" min="0" step="0.01">
+        <button class="primary" onclick="addIncome()">ADD</button>
+      </div>
+    </div>
+
+    <!-- Add Expense -->
+    <div class="card">
+      <h2>Add Expense</h2>
+      <div class="input-row" style="margin-bottom:8px">
+        <input type="text" id="expenseName" placeholder="Description" style="flex:1">
+        <select id="expenseCat">
+          <option value="bills">🏠 Bills</option>
+          <option value="food">🍔 Food</option>
+          <option value="eating out">🍽️ Eating Out</option>
+          <option value="transport">🚗 Transport</option>
+          <option value="entertainment">🎮 Entertainment</option>
+          <option value="health">💊 Health</option>
+          <option value="other">📦 Other</option>
+        </select>
+      </div>
+      <div class="input-row">
+        <input type="number" id="expenseAmount" placeholder="0.00" min="0" step="0.01">
+        <button class="primary" onclick="addExpense()">ADD</button>
+      </div>
+    </div>
+
+    <!-- Category Breakdown -->
+    <div class="card">
+      <h2>By Category</h2>
+      <div class="cat-chart" id="catChart">
+        <div class="empty">No expenses yet</div>
+      </div>
+    </div>
+
+    <!-- Transaction History -->
+    <div class="card" style="grid-column:1/-1">
+      <h2>Transactions — <span id="txMonthName" style="color:var(--accent)"></span></h2>
+      <div class="tx-list" id="txList">
+        <div class="empty">No transactions this month</div>
+      </div>
+    </div>
+
+    <!-- Trend Chart -->
+    <div class="card" style="grid-column:1/-1">
+      <h2>Spending & Earning Trends — <span id="trendLabel" style="color:var(--accent)"></span></h2>
+      <div style="position:relative;height:220px;margin-top:8px">
+        <canvas id="trendChart"></canvas>
+      </div>
+      <div style="display:flex;gap:24px;margin-top:12px;font-size:0.72rem;color:var(--muted)">
+        <span><span style="display:inline-block;width:12px;height:3px;background:#b87333;border-radius:2px;margin-right:6px;vertical-align:middle"></span>Income</span>
+        <span><span style="display:inline-block;width:12px;height:3px;background:#ff5c5c;border-radius:2px;margin-right:6px;vertical-align:middle"></span>Spending</span>
+        <span><span style="display:inline-block;width:12px;height:3px;background:#5cd0ff;border-radius:2px;margin-right:6px;vertical-align:middle"></span>Balance</span>
+      </div>
+    </div>
+
+    <!-- Recurring Transactions -->
+    <div class="card recurring-section">
+      <h2>Recurring Transactions</h2>
+      <div class="recurring-form">
+        <input type="text" id="recName" placeholder="e.g. Netflix, Rent, Salary">
+        <select id="recType">
+          <option value="expense">Expense</option>
+          <option value="income">Income</option>
+        </select>
+        <select id="recCategory">
+          <option value="bills">🏠 Bills</option>
+          <option value="food">🍔 Food</option>
+          <option value="eating out">🍽️ Eating Out</option>
+          <option value="transport">🚗 Transport</option>
+          <option value="entertainment">🎮 Entertainment</option>
+          <option value="health">💊 Health</option>
+          <option value="other">📦 Other</option>
+        </select>
+        <select id="recFrequency">
+          <option value="monthly">Monthly</option>
+          <option value="weekly">Weekly</option>
+          <option value="daily">Daily</option>
+          <option value="yearly">Yearly</option>
+        </select>
+        <input type="number" id="recAmount" placeholder="0.00" min="0" step="0.01">
+      </div>
+      <div class="input-row" style="margin-bottom:16px">
+        <div class="label" style="margin:0">Starts</div>
+        <input type="date" id="recStartDate">
+        <div class="label" style="margin:0">Ends (optional)</div>
+        <input type="date" id="recEndDate">
+        <button class="primary" onclick="addRecurring()">ADD RULE</button>
+      </div>
+      <div class="recurring-list" id="recurringList">
+        <div class="empty">No recurring transactions set up</div>
+      </div>
+    </div>
+
+    <!-- CSV Import / Export -->
+    <div class="card" style="grid-column:1/-1">
+      <h2>Import &amp; Export</h2>
+      <div class="csv-row">
+        <button class="secondary" onclick="Api.exportCsv()">⬇ EXPORT ALL AS CSV</button>
+        <label class="file-input-label" for="csvFileInput">⬆ IMPORT CSV</label>
+        <input type="file" id="csvFileInput" accept=".csv" class="hidden">
+        <span style="font-size:0.7rem;color:var(--muted)">Columns expected: date, type, name, category, amount</span>
+      </div>
+      <div class="import-result hidden" id="importResult"></div>
+    </div>
+
+    <!-- Split Bill -->
+    <div class="card split-section">
+      <h2>Split a Bill</h2>
+      <div class="input-row" style="margin-bottom:10px">
+        <input type="text" id="splitDesc" placeholder="Bill description" style="flex:1">
+        <input type="number" id="splitTotal" placeholder="Total amount" min="0" step="0.01">
+      </div>
+      <div class="label">Add people</div>
+      <div class="input-row">
+        <input type="text" id="personName" placeholder="Person's name" style="flex:1">
+        <button class="primary" onclick="addPerson()">+ ADD</button>
+      </div>
+      <div class="split-people" id="splitPeople"></div>
+      <div class="input-row">
+        <button class="primary" onclick="calculateSplit()" style="width:100%">CALCULATE SPLIT</button>
+      </div>
+      <div id="splitResult"></div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toastHost"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

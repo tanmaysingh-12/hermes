@@ -1,0 +1,25 @@
+# Logs
+backend/data/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# Docker
+*.log
+
+# OS
+.DS_Store
+
+# Python virtualenv
+venv/
+*.venv/
+
+# SQLite database (local dev only — production uses Postgres)
+backend/app/*.db
+backend/*.db
+
+# Frontend
+node_modules/
