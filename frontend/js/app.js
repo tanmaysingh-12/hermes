@@ -429,7 +429,7 @@ const LOW_TIPS = [
 
 const HIGH_MSGS = [
   "Hermes smiles upon your treasury. Wealth flows through discipline!",
-  "Over £1000 saved — your coffers overflow. Consider investing the surplus.",
+  "Over 1,000 saved — your coffers overflow. Consider investing the surplus.",
   "The messenger god applauds your financial speed. Keep this momentum!",
   "You've outpaced the average mortal. Hermes tips his winged hat to you.",
   "A fortune worthy of Olympus. Well done — now protect it wisely.",
