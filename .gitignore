@@ -23,3 +23,6 @@ backend/*.db
 
 # Frontend
 node_modules/
+
+# Test cache
+.pytest_cache/
