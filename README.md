@@ -59,6 +59,18 @@ python run.py
 The API runs at `http://localhost:8000`. It creates a local `hermes.db`
 SQLite file automatically — no database setup needed for local dev.
 
+### Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Security regression tests live in `backend/tests/test_security_*.py`. Each
+one reproduces a vulnerability found during the security audit and fails if
+that vulnerability comes back.
+
 ### Frontend
 
 The frontend is plain static files — no build step. Serve it with any static

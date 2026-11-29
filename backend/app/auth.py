@@ -5,6 +5,7 @@ from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identi
 
 from .extensions import db
 from .models import User
+from .validation import clean_currency
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -60,6 +61,9 @@ def update_me():
     user = User.query.get_or_404(int(get_jwt_identity()))
     data = request.get_json(silent=True) or {}
     if "currency" in data:
-        user.currency = data["currency"][:8]
+        try:
+            user.currency = clean_currency(data["currency"])
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
     db.session.commit()
     return jsonify(user.to_dict())

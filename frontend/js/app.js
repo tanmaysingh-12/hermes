@@ -232,7 +232,7 @@ function renderTxList(txs) {
     const tag = t.type === 'income' ? 'income' : (t.category || 'other');
     const recurringBadge = t.recurring_rule_id ? ' ↻' : '';
     return `<div class="tx-item">
-      <span class="tx-tag">${tag}</span>
+      <span class="tx-tag">${escapeHtml(tag)}</span>
       <span class="tx-name">${escapeHtml(t.name)}${recurringBadge}</span>
       <span style="color:var(--muted);font-size:0.7rem">${t.date}</span>
       <span class="tx-amount ${t.type === 'income' ? 'income' : ''}">
@@ -478,7 +478,7 @@ function renderRecurringList(rules) {
         ${r.active ? 'ACTIVE' : 'PAUSED'}
       </span>
       <span class="rname">${escapeHtml(r.name)}</span>
-      <span class="rmeta">${r.frequency} · next ${r.next_due_date}${r.category ? ' · ' + r.category : ''}</span>
+      <span class="rmeta">${r.frequency} · next ${r.next_due_date}${r.category ? ' · ' + escapeHtml(r.category) : ''}</span>
       <span class="ramount ${r.type}">${r.type === 'income' ? '+' : '-'}${fmt(r.amount)}</span>
       <button class="danger" onclick="deleteRecurringById(${r.id})">DEL</button>
     </div>

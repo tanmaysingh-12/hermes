@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from .extensions import db
 from .models import RecurringRule
 from .recurring_engine import run_due_rules_for_user
+from .validation import clean_category
 
 bp = Blueprint("recurring", __name__, url_prefix="/api/recurring")
 
@@ -62,11 +63,16 @@ def create_rule():
     except ValueError:
         return jsonify({"error": "Dates must be in YYYY-MM-DD format."}), 400
 
+    try:
+        category = clean_category(data.get("category"), tx_type)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
     rule = RecurringRule(
         user_id=_current_user_id(),
         type=tx_type,
         name=name,
-        category=data.get("category") if tx_type == "expense" else None,
+        category=category,
         amount=amount,
         frequency=frequency,
         start_date=start,
@@ -94,7 +100,10 @@ def update_rule(rule_id):
             return jsonify({"error": "name cannot be empty."}), 400
         rule.name = name
     if "category" in data:
-        rule.category = data["category"]
+        try:
+            rule.category = clean_category(data["category"], rule.type)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
     if "amount" in data:
         try:
             amount = float(data["amount"])

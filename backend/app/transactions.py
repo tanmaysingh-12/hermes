@@ -10,6 +10,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from .extensions import db
 from .models import Transaction
 from .recurring_engine import run_due_rules_for_user
+from .validation import clean_category
 
 bp = Blueprint("transactions", __name__, url_prefix="/api/transactions")
 
@@ -80,13 +81,18 @@ def create_transaction():
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
+    try:
+        category = clean_category(data.get("category"), tx_type)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
     split_people = data.get("split_people") or []
 
     tx = Transaction(
         user_id=_current_user_id(),
         type=tx_type,
         name=name,
-        category=data.get("category") if tx_type == "expense" else None,
+        category=category,
         amount=amount,
         date=tx_date,
         is_split=bool(data.get("is_split", False)),
@@ -111,8 +117,11 @@ def update_transaction(tx_id):
         if not name:
             return jsonify({"error": "name cannot be empty."}), 400
         tx.name = name
-    if "category" in data:
-        tx.category = data["category"]
+    if "category" in data or "type" in data:
+        try:
+            tx.category = clean_category(data.get("category", tx.category), tx.type)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
     if "amount" in data:
         try:
             amount = float(data["amount"])
@@ -267,14 +276,14 @@ def import_csv():
             if amount <= 0:
                 raise ValueError("amount must be greater than zero")
             tx_date = _parse_date(row.get("date"))
-            category = (row.get("category") or "").strip() or None
+            category = clean_category(row.get("category"), tx_type)
 
             db.session.add(
                 Transaction(
                     user_id=_current_user_id(),
                     type=tx_type,
                     name=name,
-                    category=category if tx_type == "expense" else None,
+                    category=category,
                     amount=amount,
                     date=tx_date,
                 )
