@@ -12,7 +12,7 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
-    currency = db.Column(db.String(8), nullable=False, default="£")
+    currency = db.Column(db.String(8), nullable=False, default="$")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     transactions = db.relationship(

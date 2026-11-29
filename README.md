@@ -17,8 +17,8 @@ user accounts.
 ## Architecture
 
 ```
-frontend/   Static HTML/CSS/JS single-page app (no build step required)
-backend/    Flask REST API, SQLAlchemy ORM, JWT auth
+frontend/   Static HTML/CSS/JS single-page app (no build step; served by the backend)
+backend/    Flask REST API, SQLAlchemy ORM, JWT auth, pytest suite
             SQLite for local dev, Postgres in production (same code, one env var)
 docs/       Legacy static prototype (superseded — see note above)
 ```
@@ -34,7 +34,7 @@ docs/       Legacy static prototype (superseded — see note above)
 - Add/edit/delete income and expenses, browse by month
 - Category breakdown and a 6-month income/spend/balance trend chart
 - Bill splitting calculator
-- **Recurring transactions** — set up a rule (e.g. "Rent, £1200, monthly") and
+- **Recurring transactions** — set up a rule (e.g. "Rent, $1200, monthly") and
   it automatically materializes real transactions on schedule, even
   retroactively catching up if you haven't opened the app in a while
 - **CSV import/export** — download your full transaction history, or bulk
@@ -45,19 +45,18 @@ docs/       Legacy static prototype (superseded — see note above)
 
 ## Running locally
 
-### Backend
-
 ```bash
 cd backend
-python3 -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+python -m venv venv
+source venv/bin/activate        # Windows PowerShell: .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env            # then edit SECRET_KEY / JWT_SECRET_KEY
 python run.py
 ```
 
-The API runs at `http://localhost:8000`. It creates a local `hermes.db`
-SQLite file automatically — no database setup needed for local dev.
+Open **http://localhost:8000**. The backend serves the frontend too, so that
+one address is the whole app. It uses a local `hermes.db` SQLite file, so no
+database setup is needed. Optional settings go in `backend/.env` (see
+`backend/.env.example`).
 
 ### Tests
 
@@ -71,46 +70,30 @@ Security regression tests live in `backend/tests/test_security_*.py`. Each
 one reproduces a vulnerability found during the security audit and fails if
 that vulnerability comes back.
 
-### Frontend
+## Deployment (free): Render + Neon
 
-The frontend is plain static files — no build step. Serve it with any static
-file server, e.g.:
+The app deploys as **one Render web service** that serves both the API and the
+frontend, backed by a **Neon** Postgres database (Neon's free plan doesn't
+expire; Render's free Postgres is deleted after 30 days).
 
-```bash
-cd frontend
-python3 -m http.server 5500
-```
+1. **Neon:** create a free project at [neon.com](https://neon.com) and copy its
+   connection string (`postgresql://...?sslmode=require`).
+2. **Render:** in the [dashboard](https://dashboard.render.com) choose
+   **New → Blueprint**, connect this repo, and paste the Neon connection string
+   when asked for `DATABASE_URL`. `render.yaml` sets everything else, including
+   randomly generated `SECRET_KEY` and `JWT_SECRET_KEY`.
+3. Open the service URL Render gives you (e.g. `https://hermes-xxxx.onrender.com`).
 
-Then open `http://localhost:5500`. It's already configured to talk to the
-backend at `http://localhost:8000` when running on `localhost` (see
-`frontend/config.js`).
+In production (`APP_ENV=production`) the app refuses to start if
+`SECRET_KEY`, `JWT_SECRET_KEY` or `DATABASE_URL` is missing, rather than
+falling back to an insecure default.
 
-## Deployment
-
-### Backend → Render
-
-1. Push this repo to GitHub.
-2. In the [Render dashboard](https://dashboard.render.com), choose **New → Blueprint** and point it at this repo. Render will read `render.yaml` and provision:
-   - A **Postgres** database (free tier)
-   - A **web service** running the Flask API with gunicorn, wired to that database automatically via `DATABASE_URL`
-3. Once deployed, copy the service URL (e.g. `https://hermes-api.onrender.com`).
-
-Railway works the same way: create a Postgres plugin, deploy the `backend/`
-directory as a service, and set `DATABASE_URL`, `SECRET_KEY`, and
-`JWT_SECRET_KEY` as environment variables. Start command:
-`gunicorn --bind 0.0.0.0:$PORT wsgi:app`.
-
-### Frontend → Vercel
-
-1. In `frontend/config.js`, replace `YOUR-BACKEND-URL.onrender.com` with your actual Render backend URL.
-2. In [Vercel](https://vercel.com), **New Project** → import this repo → set **Root Directory** to `frontend`. No build command needed (it's static).
-3. Deploy. Vercel gives you a URL like `https://hermes.vercel.app`.
-4. Back in Render, set the backend's `CORS_ORIGINS` environment variable to that exact Vercel URL (instead of `*`) so only your frontend can call the API.
+Free Render services sleep after 15 minutes without traffic, so the first
+visit after a quiet period takes about a minute to load.
 
 ### Health check
 
-`GET /health` on the backend returns `{"status": "ok"}` — useful for Render's
-health check config and for confirming the deploy is live.
+`GET /health` returns `{"status": "ok"}`. Render uses it to confirm each deploy is live.
 
 ## API overview
 

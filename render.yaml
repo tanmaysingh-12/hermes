@@ -1,29 +1,29 @@
-# Render Blueprint. Deploy with: https://render.com/docs/blueprint-spec
-# In the Render dashboard: New -> Blueprint -> point at this repo.
-# This provisions the Flask API as a web service and a free managed Postgres
-# database, and wires DATABASE_URL between them automatically.
-
-databases:
-  - name: hermes-db
-    plan: free
-    postgresMajorVersion: 16
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# In the Render dashboard: New -> Blueprint -> pick this repo.
+#
+# One free web service runs the Flask API AND serves the frontend, so the
+# whole app lives at a single URL. The database is an external Postgres
+# (e.g. a free Neon project): Render asks for its connection string
+# (DATABASE_URL) when you create the Blueprint.
 
 services:
   - type: web
-    name: hermes-api
+    name: hermes
     runtime: python
     plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 2 wsgi:app
+    buildCommand: pip install -r backend/requirements.txt
+    # One worker with threads: avoids two processes racing to create the
+    # database tables on first boot, and fits the free instance's memory.
+    startCommand: gunicorn --chdir backend --bind 0.0.0.0:$PORT --workers 1 --threads 4 wsgi:app
+    healthCheckPath: /health
     envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: "3.13.17"
       - key: SECRET_KEY
         generateValue: true
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        fromDatabase:
-          name: hermes-db
-          property: connectionString
-      - key: CORS_ORIGINS
-        value: "*"  # tighten this to your deployed frontend URL after first deploy
+        sync: false
