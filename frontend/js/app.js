@@ -6,7 +6,7 @@ let now = new Date();
 let curYear = now.getFullYear();
 let curMonth = now.getMonth();
 let splitPeople = [];
-let currencySymbol = '£';
+let currencySymbol = '$';
 let currentUser = null;
 
 // ---------------------------------------------------------------
@@ -88,7 +88,7 @@ window.onAuthExpired = () => {
 
 async function enterApp(user) {
   currentUser = user;
-  currencySymbol = user.currency || '£';
+  currencySymbol = user.currency || '$';
   document.getElementById('userEmail').textContent = user.email;
   document.getElementById('currencySelect').value = currencySymbol;
   document.getElementById('authScreen').classList.add('hidden');
