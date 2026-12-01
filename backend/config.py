@@ -45,7 +45,20 @@ def _database_url():
 class Config:
     SECRET_KEY = _secret("SECRET_KEY")
     JWT_SECRET_KEY = _secret("JWT_SECRET_KEY")
-    JWT_ACCESS_TOKEN_EXPIRES = timedelta(days=7)
+
+    # Sessions (checklist #4, #11, #15). The JWT travels in an HttpOnly cookie
+    # that JavaScript can't read, so an XSS bug can't steal it. Because
+    # browsers attach cookies automatically, state-changing requests must also
+    # echo the csrf_access_token cookie in an X-CSRF-TOKEN header (double
+    # submit), and SameSite=Strict keeps other sites' requests cookie-less.
+    JWT_TOKEN_LOCATION = ["cookies"]
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(days=1)
+    JWT_COOKIE_SECURE = IS_PRODUCTION  # HTTPS-only cookies on the live site
+    JWT_COOKIE_SAMESITE = "Strict"
+    JWT_COOKIE_CSRF_PROTECT = True
+    JWT_ACCESS_COOKIE_PATH = "/api/"
+    JWT_ACCESS_CSRF_COOKIE_PATH = "/"
+    JWT_SESSION_COOKIE = False  # survive a browser restart, until expiry
 
     SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
@@ -54,6 +67,15 @@ class Config:
     # the database has been idle.
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 300}
 
-    # Only needed when the frontend runs on a different origin (local dev on
-    # :5500). In production the frontend is served by this same app.
-    CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:5500,http://127.0.0.1:5500")
+    # Rate limiting (checklist #16). In-memory counters suit the single
+    # gunicorn worker in render.yaml; they reset when the service restarts.
+    RATELIMIT_STORAGE_URI = "memory://"
+    RATELIMIT_HEADERS_ENABLED = True  # sends Retry-After on 429 responses
+    # Behind Render's proxy, read the client IP from proxy headers.
+    TRUST_PROXY_HEADERS = IS_PRODUCTION
+
+    # Security headers (checklist #14). HSTS only makes sense over HTTPS.
+    HSTS_ENABLED = IS_PRODUCTION
+
+    # Reject request bodies (e.g. CSV uploads) over 2 MB.
+    MAX_CONTENT_LENGTH = 2 * 1024 * 1024

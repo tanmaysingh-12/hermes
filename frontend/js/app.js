@@ -54,8 +54,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
   try {
-    const { token, user } = await Api.login(email, password);
-    Auth.setToken(token);
+    const { user } = await Api.login(email, password);
     await enterApp(user);
   } catch (err) {
     showAuthError(err.message);
@@ -68,16 +67,19 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   const email = document.getElementById('registerEmail').value.trim();
   const password = document.getElementById('registerPassword').value;
   try {
-    const { token, user } = await Api.register(email, password);
-    Auth.setToken(token);
+    const { user } = await Api.register(email, password);
     await enterApp(user);
   } catch (err) {
     showAuthError(err.message);
   }
 });
 
-document.getElementById('logoutBtn').addEventListener('click', () => {
-  Auth.clearToken();
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try {
+    await Api.logout(); // revokes the session on the server and clears the cookie
+  } catch (err) {
+    // already logged out or expired: nothing to revoke
+  }
   location.reload();
 });
 
@@ -98,12 +100,13 @@ async function enterApp(user) {
 }
 
 (async function boot() {
-  if (!Auth.isLoggedIn()) return; // auth screen is shown by default
+  // Sessions now live in an HttpOnly cookie; drop the old localStorage token.
+  try { localStorage.removeItem('hermes_token'); } catch (e) { /* storage blocked */ }
   try {
     const user = await Api.me();
     await enterApp(user);
   } catch (err) {
-    // token invalid/expired — stay on auth screen
+    // not logged in (or session expired): stay on the auth screen
   }
 })();
 
@@ -238,7 +241,7 @@ function renderTxList(txs) {
       <span class="tx-amount ${t.type === 'income' ? 'income' : ''}">
         ${t.type === 'income' ? '+' : '-'}${fmt(t.amount)}
       </span>
-      <button class="danger" onclick="deleteTransactionById(${t.id})">DEL</button>
+      <button class="danger" data-action="delete-transaction" data-id="${t.id}">DEL</button>
     </div>`;
   }).join('');
 }
@@ -474,13 +477,13 @@ function renderRecurringList(rules) {
   }
   el.innerHTML = rules.map((r) => `
     <div class="recurring-item">
-      <span class="toggle-chip ${r.active ? 'on' : ''}" onclick="toggleRecurring(${r.id}, ${!r.active})">
+      <span class="toggle-chip ${r.active ? 'on' : ''}" data-action="toggle-recurring" data-id="${r.id}" data-active="${!r.active}">
         ${r.active ? 'ACTIVE' : 'PAUSED'}
       </span>
       <span class="rname">${escapeHtml(r.name)}</span>
       <span class="rmeta">${r.frequency} · next ${r.next_due_date}${r.category ? ' · ' + escapeHtml(r.category) : ''}</span>
       <span class="ramount ${r.type}">${r.type === 'income' ? '+' : '-'}${fmt(r.amount)}</span>
-      <button class="danger" onclick="deleteRecurringById(${r.id})">DEL</button>
+      <button class="danger" data-action="delete-recurring" data-id="${r.id}">DEL</button>
     </div>
   `).join('');
 }
@@ -571,7 +574,7 @@ function renderPeople() {
   const el = document.getElementById('splitPeople');
   if (!splitPeople.length) { el.innerHTML = ''; return; }
   el.innerHTML = splitPeople.map((p, i) =>
-    `<div class="person-chip">${escapeHtml(p)}<button onclick="removePerson(${i})">✕</button></div>`
+    `<div class="person-chip">${escapeHtml(p)}<button data-action="remove-person" data-index="${i}">✕</button></div>`
   ).join('');
 }
 
@@ -610,6 +613,34 @@ async function calculateSplit() {
 // ---------------------------------------------------------------
 // Enter-key shortcuts
 // ---------------------------------------------------------------
+// ---------------------------------------------------------------
+// Event wiring. No inline event-handler attributes: the Content-Security-Policy
+// only lets scripts from js/*.js run, which also blocks injected handlers.
+// ---------------------------------------------------------------
+const on = (id, event, handler) => document.getElementById(id).addEventListener(event, handler);
+on('prevMonthBtn', 'click', () => changeMonth(-1));
+on('nextMonthBtn', 'click', () => changeMonth(1));
+on('currencySelect', 'change', (e) => setCurrency(e.target.value));
+on('addIncomeBtn', 'click', () => addIncome());
+on('addExpenseBtn', 'click', () => addExpense());
+on('addRecurringBtn', 'click', () => addRecurring());
+on('exportCsvBtn', 'click', () => Api.exportCsv().catch((err) => toast(err.message, true)));
+on('addPersonBtn', 'click', () => addPerson());
+on('calculateSplitBtn', 'click', () => calculateSplit());
+
+// Buttons inside rendered lists carry data-action attributes.
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const id = Number(el.dataset.id);
+  switch (el.dataset.action) {
+    case 'delete-transaction': deleteTransactionById(id); break;
+    case 'toggle-recurring': toggleRecurring(id, el.dataset.active === 'true'); break;
+    case 'delete-recurring': deleteRecurringById(id); break;
+    case 'remove-person': removePerson(Number(el.dataset.index)); break;
+  }
+});
+
 document.getElementById('incomeAmount').addEventListener('keydown', (e) => e.key === 'Enter' && addIncome());
 document.getElementById('expenseAmount').addEventListener('keydown', (e) => e.key === 'Enter' && addExpense());
 document.getElementById('personName').addEventListener('keydown', (e) => e.key === 'Enter' && addPerson());
