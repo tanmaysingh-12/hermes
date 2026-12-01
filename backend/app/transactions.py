@@ -1,7 +1,7 @@
 import csv
 import io
 import json
-from datetime import date, datetime
+from datetime import date
 from calendar import monthrange
 
 from flask import Blueprint, request, jsonify, Response
@@ -10,7 +10,22 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from .extensions import db
 from .models import Transaction
 from .recurring_engine import run_due_rules_for_user
-from .validation import clean_category
+from .validation import (
+    MAX_YEAR,
+    MIN_YEAR,
+    ValidationError,
+    clean_category,
+    csv_safe,
+    csv_unescape,
+    json_body,
+    parse_amount,
+    parse_bool,
+    parse_choice,
+    parse_date,
+    parse_people,
+    parse_text,
+    query_int,
+)
 
 bp = Blueprint("transactions", __name__, url_prefix="/api/transactions")
 
@@ -22,17 +37,15 @@ def _current_user_id():
     return int(get_jwt_identity())
 
 
-def _parse_date(value, fallback=None):
-    if not value:
-        return fallback or date.today()
-    if isinstance(value, date):
-        return value
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y"):
-        try:
-            return datetime.strptime(value, fmt).date()
-        except ValueError:
-            continue
-    raise ValueError(f"Unrecognised date format: {value}")
+def _month_filter(query):
+    """Apply ?year=&month= if both are given and valid."""
+    year = query_int("year", MIN_YEAR, MAX_YEAR)
+    month = query_int("month", 1, 12)
+    if year and month:
+        start = date(year, month, 1)
+        end = date(year, month, monthrange(year, month)[1])
+        query = query.filter(Transaction.date >= start, Transaction.date <= end)
+    return query
 
 
 @bp.before_request
@@ -45,59 +58,27 @@ def _run_due_recurring_first():
 
 @bp.get("")
 def list_transactions():
-    q = Transaction.query.filter_by(user_id=_current_user_id())
-
-    year = request.args.get("year", type=int)
-    month = request.args.get("month", type=int)  # 1-12
-    if year and month:
-        start = date(year, month, 1)
-        end = date(year, month, monthrange(year, month)[1])
-        q = q.filter(Transaction.date >= start, Transaction.date <= end)
-
+    q = _month_filter(Transaction.query.filter_by(user_id=_current_user_id()))
     txs = q.order_by(Transaction.date.desc(), Transaction.id.desc()).all()
     return jsonify([t.to_dict() for t in txs])
 
 
 @bp.post("")
 def create_transaction():
-    data = request.get_json(silent=True) or {}
-    tx_type = data.get("type")
-    name = (data.get("name") or "").strip()
-    amount = data.get("amount")
-
-    if tx_type not in VALID_TYPES:
-        return jsonify({"error": "type must be 'income' or 'expense'."}), 400
-    if not name:
-        return jsonify({"error": "name is required."}), 400
-    try:
-        amount = float(amount)
-    except (TypeError, ValueError):
-        return jsonify({"error": "amount must be a number."}), 400
-    if amount <= 0:
-        return jsonify({"error": "amount must be greater than zero."}), 400
-
-    try:
-        tx_date = _parse_date(data.get("date"))
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-
-    try:
-        category = clean_category(data.get("category"), tx_type)
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-
-    split_people = data.get("split_people") or []
-
+    data = json_body()
+    tx_type = parse_choice(data.get("type"), VALID_TYPES, "type")
+    date_value = data.get("date")
     tx = Transaction(
         user_id=_current_user_id(),
         type=tx_type,
-        name=name,
-        category=category,
-        amount=amount,
-        date=tx_date,
-        is_split=bool(data.get("is_split", False)),
-        split_people=json.dumps(split_people) if split_people else None,
+        name=parse_text(data.get("name"), "name"),
+        category=clean_category(data.get("category"), tx_type),
+        amount=parse_amount(data.get("amount")),
+        date=parse_date(date_value) if date_value not in (None, "") else date.today(),
+        is_split=parse_bool(data.get("is_split", False), "is_split"),
     )
+    people = parse_people(data.get("split_people"))
+    tx.split_people = json.dumps(people) if people else None
     db.session.add(tx)
     db.session.commit()
     return jsonify(tx.to_dict()), 201
@@ -106,36 +87,23 @@ def create_transaction():
 @bp.put("/<int:tx_id>")
 def update_transaction(tx_id):
     tx = Transaction.query.filter_by(id=tx_id, user_id=_current_user_id()).first_or_404()
-    data = request.get_json(silent=True) or {}
+    data = json_body()
 
-    if "type" in data:
-        if data["type"] not in VALID_TYPES:
-            return jsonify({"error": "type must be 'income' or 'expense'."}), 400
-        tx.type = data["type"]
+    # Validate everything before changing anything.
+    tx_type = parse_choice(data["type"], VALID_TYPES, "type") if "type" in data else tx.type
+    changes = {}
     if "name" in data:
-        name = (data["name"] or "").strip()
-        if not name:
-            return jsonify({"error": "name cannot be empty."}), 400
-        tx.name = name
+        changes["name"] = parse_text(data["name"], "name")
     if "category" in data or "type" in data:
-        try:
-            tx.category = clean_category(data.get("category", tx.category), tx.type)
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+        changes["category"] = clean_category(data.get("category", tx.category), tx_type)
     if "amount" in data:
-        try:
-            amount = float(data["amount"])
-        except (TypeError, ValueError):
-            return jsonify({"error": "amount must be a number."}), 400
-        if amount <= 0:
-            return jsonify({"error": "amount must be greater than zero."}), 400
-        tx.amount = amount
+        changes["amount"] = parse_amount(data["amount"])
     if "date" in data:
-        try:
-            tx.date = _parse_date(data["date"])
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+        changes["date"] = parse_date(data["date"])
 
+    tx.type = tx_type
+    for field, value in changes.items():
+        setattr(tx, field, value)
     db.session.commit()
     return jsonify(tx.to_dict())
 
@@ -150,15 +118,7 @@ def delete_transaction(tx_id):
 
 @bp.get("/summary")
 def summary():
-    year = request.args.get("year", type=int)
-    month = request.args.get("month", type=int)
-    q = Transaction.query.filter_by(user_id=_current_user_id())
-    if year and month:
-        start = date(year, month, 1)
-        end = date(year, month, monthrange(year, month)[1])
-        q = q.filter(Transaction.date >= start, Transaction.date <= end)
-
-    txs = q.all()
+    txs = _month_filter(Transaction.query.filter_by(user_id=_current_user_id())).all()
     income = sum(float(t.amount) for t in txs if t.type == "income")
     expense = sum(float(t.amount) for t in txs if t.type == "expense")
 
@@ -181,9 +141,9 @@ def summary():
 @bp.get("/trend")
 def trend():
     """Income/expense/balance totals for the trailing N months (default 6)."""
-    months_back = request.args.get("months", default=6, type=int)
-    anchor_year = request.args.get("year", type=int) or date.today().year
-    anchor_month = request.args.get("month", type=int) or date.today().month
+    months_back = query_int("months", 1, 24, default=6)
+    anchor_year = query_int("year", MIN_YEAR, MAX_YEAR) or date.today().year
+    anchor_month = query_int("month", 1, 12) or date.today().month
 
     labels, income_series, expense_series, balance_series = [], [], [], []
 
@@ -234,8 +194,9 @@ def export_csv():
             {
                 "date": t.date.isoformat(),
                 "type": t.type,
-                "name": t.name,
-                "category": t.category or "",
+                # Neutralise spreadsheet formulas (audit finding #5).
+                "name": csv_safe(t.name),
+                "category": csv_safe(t.category or ""),
                 "amount": float(t.amount),
             }
         )
@@ -259,24 +220,24 @@ def import_csv():
         return jsonify({"error": "File must be UTF-8 encoded CSV."}), 400
 
     reader = csv.DictReader(io.StringIO(text))
-    missing = [f for f in ("date", "type", "name", "amount") if f not in (reader.fieldnames or [])]
+    try:
+        fieldnames = reader.fieldnames or []
+        rows = list(reader)
+    except csv.Error:
+        return jsonify({"error": "Couldn't read that file as CSV."}), 400
+    missing = [f for f in ("date", "type", "name", "amount") if f not in fieldnames]
     if missing:
         return jsonify({"error": f"CSV is missing required columns: {', '.join(missing)}"}), 400
 
     created, errors = 0, []
-    for i, row in enumerate(reader, start=2):  # row 1 is the header
+    for i, row in enumerate(rows, start=2):  # row 1 is the header
         try:
-            tx_type = (row.get("type") or "").strip().lower()
-            if tx_type not in VALID_TYPES:
-                raise ValueError(f"type must be 'income' or 'expense', got '{tx_type}'")
-            name = (row.get("name") or "").strip()
-            if not name:
-                raise ValueError("name is required")
-            amount = float(row.get("amount"))
-            if amount <= 0:
-                raise ValueError("amount must be greater than zero")
-            tx_date = _parse_date(row.get("date"))
-            category = clean_category(row.get("category"), tx_type)
+            tx_type = parse_choice((row.get("type") or "").strip().lower(), VALID_TYPES, "type")
+            name = parse_text(csv_unescape(row.get("name")), "name")
+            amount = parse_amount(row.get("amount"))
+            date_value = row.get("date")
+            tx_date = parse_date(date_value) if date_value else date.today()
+            category = clean_category(csv_unescape(row.get("category")), tx_type)
 
             db.session.add(
                 Transaction(
@@ -289,7 +250,7 @@ def import_csv():
                 )
             )
             created += 1
-        except Exception as e:
+        except ValidationError as e:
             errors.append(f"Row {i}: {e}")
             if len(errors) >= 25:
                 errors.append("Too many errors — stopped listing further rows.")

@@ -12,18 +12,42 @@ from flask_jwt_extended import (
     unset_jwt_cookies,
 )
 
+from werkzeug.security import check_password_hash, generate_password_hash
+
 from .extensions import db, limiter
 from .models import RevokedToken, User
-from .validation import clean_currency
+from .validation import ValidationError, clean_currency, json_body
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+# Checked against when the email has no account, so a login for an unknown
+# email takes as long as a wrong password for a real one. Otherwise response
+# times would reveal which emails are registered (audit finding #9b).
+_DUMMY_PASSWORD_HASH = generate_password_hash("not-a-real-password")
+
+SIGNUP_REJECTED = (
+    "Couldn't create an account with those details. "
+    "If you've signed up before, try logging in instead."
+)
+
+
+def _credentials():
+    data = json_body()
+    email, password = data.get("email"), data.get("password")
+    if not isinstance(email, str) or not isinstance(password, str):
+        raise ValidationError("Email and password are required.")
+    if len(email) > 254 or len(password) > 200:
+        raise ValidationError("Email or password is too long.")
+    return email.strip().lower(), password
+
+
 def _login_email_key():
-    data = request.get_json(silent=True) or {}
-    return "login-account:" + str(data.get("email") or "").strip().lower()
+    data = request.get_json(silent=True)
+    email = data.get("email") if isinstance(data, dict) else None
+    return "login-account:" + (email.strip().lower() if isinstance(email, str) else "")
 
 
 def _failed_login(response):
@@ -41,16 +65,17 @@ def _session_response(user, status):
 @bp.post("/register")
 @limiter.limit("10 per hour")
 def register():
-    data = request.get_json(silent=True) or {}
-    email = (data.get("email") or "").strip().lower()
-    password = data.get("password") or ""
+    email, password = _credentials()
 
     if not EMAIL_RE.match(email):
         return jsonify({"error": "Please enter a valid email address."}), 400
     if len(password) < 8:
         return jsonify({"error": "Password must be at least 8 characters."}), 400
     if User.query.filter_by(email=email).first():
-        return jsonify({"error": "An account with that email already exists."}), 409
+        # Don't confirm that this email has an account (audit finding #9b).
+        # Without email verification signup can't hide it completely, so the
+        # route is also rate limited.
+        return jsonify({"error": SIGNUP_REJECTED}), 400
 
     user = User(email=email)
     user.set_password(password)
@@ -66,12 +91,13 @@ def register():
 @limiter.limit("5 per 15 minutes", deduct_when=_failed_login)
 @limiter.limit("10 per 15 minutes", key_func=_login_email_key, deduct_when=_failed_login)
 def login():
-    data = request.get_json(silent=True) or {}
-    email = (data.get("email") or "").strip().lower()
-    password = data.get("password") or ""
+    email, password = _credentials()
 
     user = User.query.filter_by(email=email).first()
-    if not user or not user.check_password(password):
+    if user is None:
+        check_password_hash(_DUMMY_PASSWORD_HASH, password)  # same work, same timing
+        return jsonify({"error": "Invalid email or password."}), 401
+    if not user.check_password(password):
         return jsonify({"error": "Invalid email or password."}), 401
 
     return _session_response(user, 200)
@@ -109,11 +135,8 @@ def me():
 @jwt_required()
 def update_me():
     user = User.query.get_or_404(int(get_jwt_identity()))
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     if "currency" in data:
-        try:
-            user.currency = clean_currency(data["currency"])
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+        user.currency = clean_currency(data["currency"])
     db.session.commit()
     return jsonify(user.to_dict())
