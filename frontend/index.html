@@ -91,10 +91,10 @@
   </div>
 
   <div class="month-nav">
-    <button onclick="changeMonth(-1)">◀ PREV</button>
+    <button id="prevMonthBtn">◀ PREV</button>
     <div class="month-label" id="monthLabel"></div>
-    <button onclick="changeMonth(1)">NEXT ▶</button>
-    <select id="currencySelect" onchange="setCurrency(this.value)" style="margin-left:auto;min-width:110px">
+    <button id="nextMonthBtn">NEXT ▶</button>
+    <select id="currencySelect" style="margin-left:auto;min-width:110px">
       <option value="$">$ USD</option>
       <option value="£">£ GBP</option>
       <option value="€">€ EUR</option>
@@ -137,7 +137,7 @@
       <div class="label">Amount</div>
       <div class="input-row">
         <input type="number" id="incomeAmount" placeholder="0.00" min="0" step="0.01">
-        <button class="primary" onclick="addIncome()">ADD</button>
+        <button class="primary" id="addIncomeBtn">ADD</button>
       </div>
     </div>
 
@@ -158,7 +158,7 @@
       </div>
       <div class="input-row">
         <input type="number" id="expenseAmount" placeholder="0.00" min="0" step="0.01">
-        <button class="primary" onclick="addExpense()">ADD</button>
+        <button class="primary" id="addExpenseBtn">ADD</button>
       </div>
     </div>
 
@@ -222,7 +222,7 @@
         <input type="date" id="recStartDate">
         <div class="label" style="margin:0">Ends (optional)</div>
         <input type="date" id="recEndDate">
-        <button class="primary" onclick="addRecurring()">ADD RULE</button>
+        <button class="primary" id="addRecurringBtn">ADD RULE</button>
       </div>
       <div class="recurring-list" id="recurringList">
         <div class="empty">No recurring transactions set up</div>
@@ -233,7 +233,7 @@
     <div class="card" style="grid-column:1/-1">
       <h2>Import &amp; Export</h2>
       <div class="csv-row">
-        <button class="secondary" onclick="Api.exportCsv()">⬇ EXPORT ALL AS CSV</button>
+        <button class="secondary" id="exportCsvBtn">⬇ EXPORT ALL AS CSV</button>
         <label class="file-input-label" for="csvFileInput">⬆ IMPORT CSV</label>
         <input type="file" id="csvFileInput" accept=".csv" class="hidden">
         <span style="font-size:0.7rem;color:var(--muted)">Columns expected: date, type, name, category, amount</span>
@@ -251,11 +251,11 @@
       <div class="label">Add people</div>
       <div class="input-row">
         <input type="text" id="personName" placeholder="Person's name" style="flex:1">
-        <button class="primary" onclick="addPerson()">+ ADD</button>
+        <button class="primary" id="addPersonBtn">+ ADD</button>
       </div>
       <div class="split-people" id="splitPeople"></div>
       <div class="input-row">
-        <button class="primary" onclick="calculateSplit()" style="width:100%">CALCULATE SPLIT</button>
+        <button class="primary" id="calculateSplitBtn" style="width:100%">CALCULATE SPLIT</button>
       </div>
       <div id="splitResult"></div>
     </div>

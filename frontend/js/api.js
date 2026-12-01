@@ -1,47 +1,51 @@
-const TOKEN_KEY = "hermes_token";
+/**
+ * Hermes API client.
+ *
+ * The session token is kept in an HttpOnly cookie set by the server, so this
+ * code never sees it (and neither would an injected script). Browsers send
+ * that cookie automatically, which is what makes CSRF possible, so every
+ * state-changing request also copies the readable csrf_access_token cookie
+ * into an X-CSRF-TOKEN header. Another website can't read our cookies, so it
+ * can't produce that header.
+ */
 
-const Auth = {
-  getToken() {
-    return localStorage.getItem(TOKEN_KEY);
-  },
-  setToken(token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  },
-  clearToken() {
-    localStorage.removeItem(TOKEN_KEY);
-  },
-  isLoggedIn() {
-    return !!this.getToken();
-  },
-};
+function readCookie(name) {
+  const match = document.cookie.split("; ").find((c) => c.startsWith(name + "="));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+// 401s from these mean "wrong password" / "not logged in yet", not "session expired".
+const AUTH_CHECK_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/logout"];
 
 /**
- * Core request helper. Adds the JWT automatically, parses JSON responses,
- * and throws an Error with a readable message on failure so callers can just
- * try/catch and show err.message to the user.
+ * Core request helper. Parses JSON responses and throws an Error with a
+ * readable message on failure so callers can just try/catch and show
+ * err.message to the user.
  */
 async function apiRequest(path, { method = "GET", body, isForm = false } = {}) {
   const headers = {};
-  const token = Auth.getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
   if (!isForm && body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") {
+    const csrf = readCookie("csrf_access_token");
+    if (csrf) headers["X-CSRF-TOKEN"] = csrf;
+  }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
+    credentials: "same-origin",
     body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
-
-  if (res.status === 401) {
-    Auth.clearToken();
-    if (window.onAuthExpired) window.onAuthExpired();
-    throw new Error("Your session expired. Please log in again.");
-  }
 
   if (res.status === 204) return null;
 
   const contentType = res.headers.get("content-type") || "";
   const payload = contentType.includes("application/json") ? await res.json() : await res.text();
+
+  if (res.status === 401 && !AUTH_CHECK_PATHS.some((p) => path.startsWith(p))) {
+    if (window.onAuthExpired) window.onAuthExpired();
+    throw new Error("Your session expired. Please log in again.");
+  }
 
   if (!res.ok) {
     const message = (payload && payload.error) || "Something went wrong. Please try again.";
@@ -54,6 +58,7 @@ async function apiRequest(path, { method = "GET", body, isForm = false } = {}) {
 const Api = {
   register: (email, password) => apiRequest("/api/auth/register", { method: "POST", body: { email, password } }),
   login: (email, password) => apiRequest("/api/auth/login", { method: "POST", body: { email, password } }),
+  logout: () => apiRequest("/api/auth/logout", { method: "POST" }),
   me: () => apiRequest("/api/auth/me"),
   updateMe: (data) => apiRequest("/api/auth/me", { method: "PUT", body: data }),
 
@@ -71,10 +76,7 @@ const Api = {
   deleteRecurring: (id) => apiRequest(`/api/recurring/${id}`, { method: "DELETE" }),
 
   async exportCsv() {
-    const token = Auth.getToken();
-    const res = await fetch(`${API_BASE_URL}/api/transactions/export`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await fetch(`${API_BASE_URL}/api/transactions/export`, { credentials: "same-origin" });
     if (!res.ok) throw new Error("Export failed.");
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
