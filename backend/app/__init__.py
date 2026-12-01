@@ -4,6 +4,7 @@ from flask import Flask, jsonify, send_from_directory
 
 from .extensions import db, jwt, limiter
 from .security import register_security_headers
+from .validation import ValidationError
 
 # The static frontend lives at <repo>/frontend. Serving it from this same app
 # means the site and the API share one URL: one service to deploy, and no
@@ -51,6 +52,12 @@ def create_app(config_object="config.Config"):
     @app.errorhandler(500)
     def server_error(e):
         return jsonify({"error": "Internal server error"}), 500
+
+    @app.errorhandler(ValidationError)
+    def bad_input(e):
+        # Any invalid client input becomes a 400 with a readable message,
+        # never an unhandled 500 (audit finding #9).
+        return jsonify({"error": str(e)}), 400
 
     @app.errorhandler(413)
     def too_large(e):

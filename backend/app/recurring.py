@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date
 
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -6,7 +6,15 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from .extensions import db
 from .models import RecurringRule
 from .recurring_engine import run_due_rules_for_user
-from .validation import clean_category
+from .validation import (
+    clean_category,
+    json_body,
+    parse_amount,
+    parse_bool,
+    parse_choice,
+    parse_date,
+    parse_text,
+)
 
 bp = Blueprint("recurring", __name__, url_prefix="/api/recurring")
 
@@ -18,8 +26,8 @@ def _current_user_id():
     return int(get_jwt_identity())
 
 
-def _parse_date(value):
-    return datetime.strptime(value, "%Y-%m-%d").date()
+def _optional_date(value, field):
+    return parse_date(value, field, formats=("%Y-%m-%d",)) if value not in (None, "") else None
 
 
 @bp.before_request
@@ -38,35 +46,14 @@ def list_rules():
 
 @bp.post("")
 def create_rule():
-    data = request.get_json(silent=True) or {}
-    tx_type = data.get("type")
-    name = (data.get("name") or "").strip()
-    amount = data.get("amount")
-    frequency = data.get("frequency")
-
-    if tx_type not in VALID_TYPES:
-        return jsonify({"error": "type must be 'income' or 'expense'."}), 400
-    if not name:
-        return jsonify({"error": "name is required."}), 400
-    if frequency not in VALID_FREQ:
-        return jsonify({"error": f"frequency must be one of {sorted(VALID_FREQ)}."}), 400
-    try:
-        amount = float(amount)
-        if amount <= 0:
-            raise ValueError
-    except (TypeError, ValueError):
-        return jsonify({"error": "amount must be a positive number."}), 400
-
-    try:
-        start = _parse_date(data.get("start_date")) if data.get("start_date") else date.today()
-        end = _parse_date(data["end_date"]) if data.get("end_date") else None
-    except ValueError:
-        return jsonify({"error": "Dates must be in YYYY-MM-DD format."}), 400
-
-    try:
-        category = clean_category(data.get("category"), tx_type)
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+    data = json_body()
+    tx_type = parse_choice(data.get("type"), VALID_TYPES, "type")
+    name = parse_text(data.get("name"), "name")
+    frequency = parse_choice(data.get("frequency"), VALID_FREQ, "frequency")
+    amount = parse_amount(data.get("amount"))
+    start = _optional_date(data.get("start_date"), "start_date") or date.today()
+    end = _optional_date(data.get("end_date"), "end_date")
+    category = clean_category(data.get("category"), tx_type)
 
     rule = RecurringRule(
         user_id=_current_user_id(),
@@ -92,35 +79,25 @@ def create_rule():
 @bp.put("/<int:rule_id>")
 def update_rule(rule_id):
     rule = RecurringRule.query.filter_by(id=rule_id, user_id=_current_user_id()).first_or_404()
-    data = request.get_json(silent=True) or {}
+    data = json_body()
 
+    # Validate everything before changing anything.
+    changes = {}
     if "name" in data:
-        name = (data["name"] or "").strip()
-        if not name:
-            return jsonify({"error": "name cannot be empty."}), 400
-        rule.name = name
+        changes["name"] = parse_text(data["name"], "name")
     if "category" in data:
-        try:
-            rule.category = clean_category(data["category"], rule.type)
-        except ValueError as e:
-            return jsonify({"error": str(e)}), 400
+        changes["category"] = clean_category(data["category"], rule.type)
     if "amount" in data:
-        try:
-            amount = float(data["amount"])
-            if amount <= 0:
-                raise ValueError
-            rule.amount = amount
-        except (TypeError, ValueError):
-            return jsonify({"error": "amount must be a positive number."}), 400
+        changes["amount"] = parse_amount(data["amount"])
     if "frequency" in data:
-        if data["frequency"] not in VALID_FREQ:
-            return jsonify({"error": f"frequency must be one of {sorted(VALID_FREQ)}."}), 400
-        rule.frequency = data["frequency"]
+        changes["frequency"] = parse_choice(data["frequency"], VALID_FREQ, "frequency")
     if "end_date" in data:
-        rule.end_date = _parse_date(data["end_date"]) if data["end_date"] else None
+        changes["end_date"] = _optional_date(data["end_date"], "end_date")
     if "active" in data:
-        rule.active = bool(data["active"])
+        changes["active"] = parse_bool(data["active"], "active")
 
+    for field, value in changes.items():
+        setattr(rule, field, value)
     db.session.commit()
     return jsonify(rule.to_dict())
 
