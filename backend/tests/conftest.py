@@ -2,15 +2,17 @@ import pytest
 
 from app import create_app
 from app.extensions import db
+from config import Config
 
 
-class TestConfig:
+class TestConfig(Config):
+    """The real app settings, with a throwaway database and fixed secrets."""
+
     TESTING = True
     SECRET_KEY = "test-secret-key-that-is-at-least-32-bytes-long"
     JWT_SECRET_KEY = SECRET_KEY
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    CORS_ORIGINS = "http://localhost:5500"
     RATELIMIT_ENABLED = False  # turned on only in the rate-limit tests
 
 

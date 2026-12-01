@@ -106,3 +106,17 @@ class RecurringRule(db.Model):
             "end_date": self.end_date.isoformat() if self.end_date else None,
             "active": self.active,
         }
+
+
+class RevokedToken(db.Model):
+    """Session tokens that were logged out before they expired.
+
+    JWTs are valid until they expire, so logging out has to be recorded on
+    the server: every authenticated request checks this table (checklist #4).
+    """
+
+    __tablename__ = "revoked_tokens"
+
+    id = db.Column(db.Integer, primary_key=True)
+    jti = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
