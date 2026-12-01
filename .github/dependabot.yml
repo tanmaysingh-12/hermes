@@ -1,0 +1,9 @@
+# Checklist #18: get a pull request when a dependency has a known
+# vulnerability or a new release, instead of finding out later.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

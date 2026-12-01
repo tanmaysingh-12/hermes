@@ -88,6 +88,24 @@ In production (`APP_ENV=production`) the app refuses to start if
 `SECRET_KEY`, `JWT_SECRET_KEY` or `DATABASE_URL` is missing, rather than
 falling back to an insecure default.
 
+## Security
+
+- **Sessions:** the login token lives in an `HttpOnly`, `Secure`,
+  `SameSite=Strict` cookie that page JavaScript can't read. Sessions expire
+  after 24 hours, and logging out revokes the token on the server.
+- **CSRF:** every state-changing request must echo the `csrf_access_token`
+  cookie in an `X-CSRF-TOKEN` header (double-submit pattern).
+- **Rate limiting:** 5 failed logins per IP and 10 per account per 15
+  minutes, 10 sign-ups per IP per hour, and 600 requests per minute overall.
+  Over the limit returns `429` with `Retry-After`.
+- **Headers:** a strict Content-Security-Policy (scripts only from this
+  site), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, and HSTS in
+  production. API responses are `Cache-Control: no-store`.
+- **Input:** categories and currencies are allowlisted, uploads are capped
+  at 2 MB, and all database access goes through the ORM.
+- **Dependencies:** Dependabot opens pull requests for vulnerable or
+  outdated packages.
+
 Free Render services sleep after 15 minutes without traffic, so the first
 visit after a quiet period takes about a minute to load.
 
