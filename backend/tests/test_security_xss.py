@@ -10,6 +10,8 @@ where it could read the JWT from localStorage and take over the account.
 These tests prove the API now rejects anything that isn't a known
 category or currency, on every path that writes one.
 """
+from datetime import date, timedelta
+
 import io
 
 import pytest
@@ -64,7 +66,7 @@ def test_recurring_create_rejects_html_category(client, auth):
 def test_recurring_update_rejects_html_category(client, auth):
     rule = client.post("/api/recurring", json={
         "type": "expense", "name": "Rent", "amount": 900,
-        "frequency": "monthly", "category": "bills", "start_date": "2099-01-01",
+        "frequency": "monthly", "category": "bills", "start_date": (date.today() + timedelta(days=30)).isoformat(),
     }, headers=auth).get_json()
     res = client.put(f"/api/recurring/{rule['id']}", json={"category": XSS}, headers=auth)
     assert res.status_code == 400
