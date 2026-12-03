@@ -20,7 +20,9 @@ from .validation import ValidationError, clean_currency, json_body
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Only characters real addresses use: no <, >, quotes or spaces, so an email
+# can never carry markup or script ("put a script in my username").
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
 
 
 # Checked against when the email has no account, so a login for an unknown

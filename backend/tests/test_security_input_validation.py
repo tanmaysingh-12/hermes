@@ -9,6 +9,8 @@ tolerates but PostgreSQL (production) rejects at commit time, like a
 300-character name or an amount too large for NUMERIC(12,2). Every bad input
 must now get a 400 with a readable message, never a 500.
 """
+from datetime import date, timedelta
+
 import io
 
 import pytest
@@ -35,7 +37,7 @@ def api():
                                                 "category": "food"}, headers=headers).get_json()["id"]
     rule = client.post("/api/recurring", json={"type": "expense", "name": "r", "amount": 1,
                                                "frequency": "monthly", "category": "food",
-                                               "start_date": "2099-01-01"}, headers=headers).get_json()["id"]
+                                               "start_date": (date.today() + timedelta(days=30)).isoformat()}, headers=headers).get_json()["id"]
     yield client, headers, tx, rule
     with app.app_context():
         db.drop_all()
@@ -128,6 +130,6 @@ def test_valid_input_still_works(api):
     created = client.post("/api/transactions", json=ok, headers=h)
     assert created.status_code == 201 and created.get_json()["amount"] == 12.5
     assert client.put(f"/api/transactions/{tx}", json={"amount": 99.99, "date": "11/03/2026"}, headers=h).status_code == 200
-    assert client.put(f"/api/recurring/{rule}", json={"end_date": "2099-12-31", "active": False}, headers=h).status_code == 200
+    assert client.put(f"/api/recurring/{rule}", json={"end_date": (date.today() + timedelta(days=400)).isoformat(), "active": False}, headers=h).status_code == 200
     assert client.put(f"/api/recurring/{rule}", json={"end_date": None}, headers=h).status_code == 200
     assert client.get("/api/transactions/trend?year=2026&month=11&months=12", headers=h).status_code == 200
