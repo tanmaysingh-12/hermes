@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -6,7 +6,9 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from .extensions import db
 from .models import RecurringRule
 from .recurring_engine import run_due_rules_for_user
+from . import config_limits
 from .validation import (
+    ValidationError,
     clean_category,
     json_body,
     parse_amount,
@@ -24,6 +26,20 @@ VALID_FREQ = {"daily", "weekly", "monthly", "yearly"}
 
 def _current_user_id():
     return int(get_jwt_identity())
+
+
+def _check_start_window(start):
+    """A rule backdated by decades would generate thousands of rows."""
+    today = date.today()
+    earliest = today - timedelta(days=config_limits.MAX_BACKDATE_DAYS)
+    latest = today + timedelta(days=config_limits.MAX_FUTURE_DAYS)
+    if not earliest <= start <= latest:
+        raise ValidationError(f"start_date must be between {earliest.isoformat()} and {latest.isoformat()}.")
+
+
+def _check_end_after_start(start, end):
+    if end is not None and end < start:
+        raise ValidationError("end_date can't be before start_date.")
 
 
 def _optional_date(value, field):
@@ -54,6 +70,10 @@ def create_rule():
     start = _optional_date(data.get("start_date"), "start_date") or date.today()
     end = _optional_date(data.get("end_date"), "end_date")
     category = clean_category(data.get("category"), tx_type)
+    _check_start_window(start)
+    _check_end_after_start(start, end)
+    if RecurringRule.query.filter_by(user_id=_current_user_id()).count() >= config_limits.MAX_RULES_PER_USER:
+        raise ValidationError(f"Accounts are limited to {config_limits.MAX_RULES_PER_USER} recurring rules.")
 
     rule = RecurringRule(
         user_id=_current_user_id(),
@@ -93,6 +113,7 @@ def update_rule(rule_id):
         changes["frequency"] = parse_choice(data["frequency"], VALID_FREQ, "frequency")
     if "end_date" in data:
         changes["end_date"] = _optional_date(data["end_date"], "end_date")
+        _check_end_after_start(rule.start_date, changes["end_date"])
     if "active" in data:
         changes["active"] = parse_bool(data["active"], "active")
 

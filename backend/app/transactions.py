@@ -10,6 +10,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from .extensions import db
 from .models import Transaction
 from .recurring_engine import run_due_rules_for_user
+from . import config_limits
 from .validation import (
     MAX_YEAR,
     MIN_YEAR,
@@ -35,6 +36,16 @@ CSV_FIELDS = ["date", "type", "name", "category", "amount"]
 
 def _current_user_id():
     return int(get_jwt_identity())
+
+
+def _require_room(user_id, adding=1):
+    """Refuse writes that would push an account past its transaction cap."""
+    existing = Transaction.query.filter_by(user_id=user_id).count()
+    if existing + adding > config_limits.MAX_TRANSACTIONS_PER_USER:
+        raise ValidationError(
+            f"Accounts are limited to {config_limits.MAX_TRANSACTIONS_PER_USER:,} transactions. "
+            "Delete some old ones to add more."
+        )
 
 
 def _month_filter(query):
@@ -66,6 +77,7 @@ def list_transactions():
 @bp.post("")
 def create_transaction():
     data = json_body()
+    _require_room(_current_user_id())
     tx_type = parse_choice(data.get("type"), VALID_TYPES, "type")
     date_value = data.get("date")
     tx = Transaction(
@@ -228,6 +240,9 @@ def import_csv():
     missing = [f for f in ("date", "type", "name", "amount") if f not in fieldnames]
     if missing:
         return jsonify({"error": f"CSV is missing required columns: {', '.join(missing)}"}), 400
+    if len(rows) > config_limits.MAX_IMPORT_ROWS:
+        return jsonify({"error": f"Import at most {config_limits.MAX_IMPORT_ROWS:,} rows per file."}), 400
+    _require_room(_current_user_id(), adding=len(rows))
 
     created, errors = 0, []
     for i, row in enumerate(rows, start=2):  # row 1 is the header
